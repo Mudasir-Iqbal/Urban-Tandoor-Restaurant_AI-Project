@@ -18,4 +18,4 @@ services:
       - key: MONGODB_SERVER_SELECTION_TIMEOUT_MS
         value: "10000"
       - key: CORS_ORIGINS
-        value: https://*.streamlit.app,http://localhost:8501
+        value: http://localhost:8501
