@@ -153,7 +153,7 @@ CUSTOMER MESSAGE:
                   last_assistant, re.IGNORECASE)
     )
     affirmative = bool(
-        re.search(r"\\b(yes|yeah|yup|haan|okay|ok|theek hai)\\b", message, re.IGNORECASE)
+        re.search(r"\b(yes|yeah|yup|haan|okay|ok|theek hai)\b", message, re.IGNORECASE)
     )
     confirmed = bool(CONFIRM_RE.search(message)) or (confirmation_context and affirmative)
     if intent == "place_order" and not confirmed:
