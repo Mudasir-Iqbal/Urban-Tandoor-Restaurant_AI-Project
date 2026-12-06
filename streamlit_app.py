@@ -1,6 +1,7 @@
 """Urban Tandoor admin dashboard. Run with: streamlit run streamlit_app.py"""
 from __future__ import annotations
 
+import io
 import json
 import os
 from datetime import datetime
@@ -302,7 +303,7 @@ elif page == "Knowledge base":
             st.error("This workbook exceeds the 10 MB limit.")
         else:
             try:
-                excel = pd.ExcelFile(file_bytes, engine="openpyxl")
+                excel = pd.ExcelFile(io.BytesIO(file_bytes), engine="openpyxl")
                 preview_tabs = st.tabs(excel.sheet_names)
                 total_rows = 0
                 for tab, sheet_name in zip(preview_tabs, excel.sheet_names):
