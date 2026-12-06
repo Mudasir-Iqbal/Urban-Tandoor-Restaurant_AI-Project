@@ -36,7 +36,8 @@ class RestaurantAPI:
             raise APIError("API_BASE_URL is not configured.")
         url = f"{self.root}/{path.lstrip('/')}"
         try:
-            response = self.session.request(method, url, timeout=self.timeout, **kwargs)
+            request_timeout = kwargs.pop("request_timeout", self.timeout)
+            response = self.session.request(method, url, timeout=request_timeout, **kwargs)
         except requests.RequestException as exc:
             raise APIError(f"Could not reach the FastAPI backend: {exc}") from exc
         if response.status_code == 204:
@@ -49,6 +50,14 @@ class RestaurantAPI:
             detail = payload.get("detail", payload) if isinstance(payload, dict) else payload
             raise APIError(f"Backend returned HTTP {response.status_code}: {detail}")
         return payload
+
+    def upload_excel_knowledge(self, filename: str, file_bytes: bytes, admin_token: str) -> dict[str, Any]:
+        return self._request(
+            "POST", "knowledge/excel/upload",
+            files={"file": (filename, file_bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
+            headers={"X-Admin-Token": admin_token},
+            request_timeout=240,
+        )
 
     def health(self) -> dict[str, Any]:
         return self._request("GET", "health")
