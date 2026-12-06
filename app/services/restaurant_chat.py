@@ -11,9 +11,8 @@ from google import genai
 from pymongo.collection import Collection
 
 CONFIRM_RE = re.compile(
-    r"\\b(final(?:ize|ise)?|confirm(?:ed)?|place(?:\\s+the)?\\s+order|order\\s+it|"
-    r"proceed|yes\\s+place|haan\\s+order|kar\\s+do|final\\s+karo|"
-    r"yes|yeah|yup|haan|okay|ok|theek\\s+hai)\\b",
+    r"\b(final(?:ize|ise)?|confirm(?:ed)?|place(?:\s+the)?\s+order|order\s+it|"
+    r"proceed|final\s+karo|final\s+kar\s+do)\b",
     re.IGNORECASE,
 )
 
