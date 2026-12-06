@@ -63,7 +63,7 @@ def run_waiter_turn(
 ) -> dict:
     if not api_key:
         raise ValueError("Gemini is not configured on the backend. Set GOOGLE_API_KEY in Render.")
-    menu = list(menu_collection.find({"is_available": True}, {"_id": 0}).limit(300))
+    menu_filter: dict[str, Any] = {"is_available": True}\n    if branch_id:\n        menu_filter["$or"] = [\n            {"branch_ids": branch_id},\n            {"branch_ids": {"$exists": False}},\n            {"branch_ids": []},\n        ]\n    menu = list(menu_collection.find(menu_filter, {"_id": 0}).limit(300))
     if not menu:
         return {"reply": "I can't access any available dishes right now. Please ask the restaurant team to update the menu.",
                 "cart": [], "cart_lines": [], "total_pkr": 0, "order": None}
