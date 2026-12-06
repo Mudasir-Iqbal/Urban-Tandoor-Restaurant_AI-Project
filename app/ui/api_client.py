@@ -59,6 +59,9 @@ class RestaurantAPI:
             request_timeout=240,
         )
 
+    def chat_turn(self, payload: dict[str, Any]) -> dict[str, Any]:
+        return self._request("POST", "chat/turn", json=payload, request_timeout=90)
+
     def health(self) -> dict[str, Any]:
         return self._request("GET", "health")
 
