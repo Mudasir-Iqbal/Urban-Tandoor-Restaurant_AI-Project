@@ -81,6 +81,7 @@ Local Streamlit secrets can be stored in `.streamlit/secrets.toml` (do not commi
 API_BASE_URL = "http://127.0.0.1:8000"
 GOOGLE_API_KEY = "your-gemini-api-key"
 GEMINI_MODEL = "gemini-2.0-flash"
+KNOWLEDGE_UPLOAD_TOKEN = "same-long-random-token-as-backend"
 ```
 
 The API client automatically appends `/api/v1` to the backend base URL. You can also set `API_BASE_URL`, `GOOGLE_API_KEY` and `GEMINI_MODEL` as environment variables.
