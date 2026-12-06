@@ -19,7 +19,9 @@ jobs:
           python-version: "3.11"
           cache: pip
       - name: Install project
-        run: pip install -e ".[dev]"
+        run: pip install -e ".[dev,dashboard]"
+      - name: Compile application
+        run: python -m compileall -q app streamlit_app.py
       - name: Run tests
         run: pytest
       - name: Lint
