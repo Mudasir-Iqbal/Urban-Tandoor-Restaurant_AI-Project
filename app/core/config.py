@@ -24,7 +24,7 @@ class Settings(BaseSettings):
     mongodb_server_selection_timeout_ms: int = Field(default=5000, ge=1000, le=30000)
 
     google_api_key: str = ""
-    google_chat_model: str = ""
+    google_chat_model: str = "gemini-2.5-flash"
     google_embedding_model: str = "gemini-embedding-001"
     knowledge_upload_token: str = ""
 
