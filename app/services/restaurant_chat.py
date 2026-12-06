@@ -11,8 +11,9 @@ from google import genai
 from pymongo.collection import Collection
 
 CONFIRM_RE = re.compile(
-    r"\b(final(?:ize|ise)?|confirm(?:ed)?|place(?:\s+the)?\s+order|order\s+it|"
-    r"proceed|yes\s+place|haan\s+order|kar\s+do|final\s+karo)\b",
+    r"\\b(final(?:ize|ise)?|confirm(?:ed)?|place(?:\\s+the)?\\s+order|order\\s+it|"
+    r"proceed|yes\\s+place|haan\\s+order|kar\\s+do|final\\s+karo|"
+    r"yes|yeah|yup|haan|okay|ok|theek\\s+hai)\\b",
     re.IGNORECASE,
 )
 
@@ -63,7 +64,14 @@ def run_waiter_turn(
 ) -> dict:
     if not api_key:
         raise ValueError("Gemini is not configured on the backend. Set GOOGLE_API_KEY in Render.")
-    menu_filter: dict[str, Any] = {"is_available": True}\n    if branch_id:\n        menu_filter["$or"] = [\n            {"branch_ids": branch_id},\n            {"branch_ids": {"$exists": False}},\n            {"branch_ids": []},\n        ]\n    menu = list(menu_collection.find(menu_filter, {"_id": 0}).limit(300))
+    menu_filter: dict[str, Any] = {"is_available": True}
+    if branch_id:
+        menu_filter["$or"] = [
+            {"branch_ids": branch_id},
+            {"branch_ids": {"$exists": False}},
+            {"branch_ids": []},
+        ]
+    menu = list(menu_collection.find(menu_filter, {"_id": 0}).limit(300))
     if not menu:
         return {"reply": "I can't access any available dishes right now. Please ask the restaurant team to update the menu.",
                 "cart": [], "cart_lines": [], "total_pkr": 0, "order": None}
@@ -136,7 +144,20 @@ CUSTOMER MESSAGE:
         intent = "chat"
     reply = str(payload.get("reply") or "I can help you choose from our available menu.")
 
-    if intent == "place_order" and not CONFIRM_RE.search(message):
+    last_assistant = next(
+        (str(row.get("content", "")) for row in reversed(history)
+         if isinstance(row, dict) and row.get("role") == "assistant"),
+        "",
+    )
+    confirmation_context = bool(
+        re.search(r"place this order|confirm.*order|final karo|place.*order",
+                  last_assistant, re.IGNORECASE)
+    )
+    affirmative = bool(
+        re.search(r"\\b(yes|yeah|yup|haan|okay|ok|theek hai)\\b", message, re.IGNORECASE)
+    )
+    confirmed = bool(CONFIRM_RE.search(message)) or (confirmation_context and affirmative)
+    if intent == "place_order" and not confirmed:
         intent = "checkout"
 
     lines, total = cart_details(updated_cart, menu_by_id)
