@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import hashlib
 import io
-import math
 from datetime import datetime, timezone
 from typing import Any
 
@@ -22,8 +21,13 @@ class KnowledgeIngestionError(ValueError):
 
 
 def _cell_text(value: Any) -> str:
-    if value is None or (isinstance(value, float) and math.isnan(value)):
+    if value is None:
         return ""
+    try:
+        if pd.isna(value):
+            return ""
+    except (TypeError, ValueError):
+        pass
     if isinstance(value, (datetime, pd.Timestamp)):
         return value.isoformat()
     return str(value).strip()
