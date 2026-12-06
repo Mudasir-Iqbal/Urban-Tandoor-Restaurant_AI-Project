@@ -333,36 +333,79 @@ elif page == "Knowledge base":
                 st.error(f"Could not preview or upload this workbook: {exc}")
 
 elif page == "AI assistant":
-    hero("Urban Tandoor AI", "A menu-aware assistant for dish discovery and customer questions.")
-    st.caption("Gemini responses are grounded in the menu snapshot supplied to the model. Orders, refunds and stock changes are not executed by the chatbot.")
-    if not gemini_key:
-        st.info("Gemini is not configured yet. Add GOOGLE_API_KEY to Streamlit secrets. Basic menu search is still available.")
-    for message in st.session_state.chat_history:
-        with st.chat_message(message["role"]): st.markdown(message["content"])
-    prompt = st.chat_input("Ask about dishes, prices, categories or allergens...")
-    if prompt:
-        st.session_state.chat_history.append({"role":"user","content":prompt})
-        answer = ""
-        menu_context = json.dumps([{k:m.get(k) for k in ("name","description","category","price_pkr","is_available","allergens","branch_ids")} for m in menu],ensure_ascii=False)
-        if gemini_key:
+    hero("Your Urban Tandoor waiter", "Tell me what you feel like eating. I'll guide you through the menu, suggest pairings and prepare your order.")
+    st.caption("Live menu and prices are read from MongoDB through FastAPI. Recommendations are never added without your approval.")
+    if not api.configured or not menu_live:
+        st.error("The live restaurant database is not available. Connect the backend and load the MongoDB menu before taking customer orders.")
+    else:
+        if "chat_cart" not in st.session_state:
+            st.session_state.chat_cart = []
+        if "chat_cart_lines" not in st.session_state:
+            st.session_state.chat_cart_lines = []
+        if "chat_total" not in st.session_state:
+            st.session_state.chat_total = 0.0
+
+        customer_col, branch_col, channel_col = st.columns([1.2, 1, 1])
+        with customer_col:
+            waiter_customer = st.text_input("Customer name", key="waiter_customer", placeholder="Name (optional)")
+        with branch_col:
+            branch_options = [b["branch_id"] for b in BRANCHES]
+            waiter_branch = st.selectbox("Branch", branch_options, format_func=lambda x: branch_name(x), key="waiter_branch")
+        with channel_col:
+            waiter_channel = st.selectbox("Service", ["Dine-in", "Pickup", "Delivery"], key="waiter_channel")
+
+        control_col, _ = st.columns([1, 4])
+        with control_col:
+            if st.button("Start new conversation", use_container_width=True):
+                st.session_state.chat_history = []
+                st.session_state.chat_cart = []
+                st.session_state.chat_cart_lines = []
+                st.session_state.chat_total = 0.0
+                st.rerun()
+
+        for message in st.session_state.chat_history:
+            with st.chat_message(message["role"]):
+                st.markdown(message["content"])
+
+        if st.session_state.chat_cart:
+            with st.container(border=True):
+                st.markdown("**Current order**")
+                menu_lookup = {item["item_id"]: item for item in menu}
+                running_total = 0.0
+                for row in st.session_state.chat_cart:
+                    item = menu_lookup.get(row["item_id"])
+                    if item:
+                        line_total = float(item["price_pkr"]) * int(row["quantity"])
+                        running_total += line_total
+                        st.write(f'{row["quantity"]} × {item["name"]} · {money(line_total)}')
+                st.metric("Current total", money(running_total))
+
+        prompt = st.chat_input("e.g. Chicken biryani order karni hai...")
+        if prompt:
             try:
-                from google import genai
-                client = genai.Client(api_key=gemini_key)
-                response = client.models.generate_content(
-                    model=secret_value("GEMINI_MODEL") or "gemini-2.0-flash",
-                    contents=f"You are Urban Tandoor's restaurant assistant. Answer only from the menu JSON below. Never invent prices, availability, ingredients, discounts or policies. If the data does not answer a question, say so. Clearly mention if menu data is demo data. Be concise.\nMENU JSON: {menu_context}\nCUSTOMER: {prompt}",
-                )
-                answer = response.text or "I couldn't generate a response just now."
-            except Exception as exc:
-                answer = f"Gemini is temporarily unavailable: {exc}"
-        else:
-            matches = [m for m in menu if any(word.lower() in (m["name"]+" "+m["category"]+" "+m["description"]).lower() for word in prompt.split() if len(word)>2)]
-            if matches:
-                answer = "\n".join(f"**{m['name']}** · {money(m['price_pkr'])} · {'Available' if m['is_available'] else 'Currently unavailable'}" for m in matches[:5])
-            else:
-                answer = "I can help with menu items, categories and listed prices. Gemini must be configured for natural-language answers."
-        st.session_state.chat_history.append({"role":"assistant","content":answer})
-        st.rerun()
+                result = api.chat_turn({
+                    "message": prompt,
+                    "history": st.session_state.chat_history[-12:],
+                    "cart": st.session_state.chat_cart,
+                    "customer_name": waiter_customer,
+                    "branch_id": waiter_branch,
+                    "channel": waiter_channel,
+                })
+                st.session_state.chat_history.append({"role": "user", "content": prompt})
+                st.session_state.chat_history.append({"role": "assistant", "content": result.get("reply", "I couldn't complete that request.")})
+                st.session_state.chat_cart = result.get("cart", [])
+                st.session_state.chat_cart_lines = result.get("cart_lines", [])
+                st.session_state.chat_total = result.get("total_pkr", 0.0)
+                if result.get("order"):
+                    st.session_state.chat_last_order = result["order"]
+                st.rerun()
+            except APIError as exc:
+                st.error(str(exc))
+
+        if st.session_state.get("chat_last_order"):
+            order = st.session_state.chat_last_order
+            st.success(f'Last confirmed order: {order.get("order_id")} · {money(order.get("total_pkr", 0))}')
+            st.caption("Order saved in MongoDB collection: orders")
 
 elif page == "Sales analytics":
     hero("Sales & analytics", "Understand revenue patterns, order channels and branch performance.")
