@@ -1,5 +1,7 @@
 """Knowledge-base upload and ingestion endpoints."""
-from fastapi import APIRouter, File, HTTPException, UploadFile, status
+import hmac
+
+from fastapi import APIRouter, File, Header, HTTPException, UploadFile, status
 
 from app.core.config import get_settings
 from app.core.database import get_database
@@ -9,8 +11,15 @@ router = APIRouter(prefix="/knowledge", tags=["Knowledge base"])
 
 
 @router.post("/excel/upload", status_code=status.HTTP_200_OK)
-async def upload_excel_knowledge(file: UploadFile = File(...)):
+async def upload_excel_knowledge(
+    file: UploadFile = File(...),
+    x_admin_token: str | None = Header(default=None),
+):
     settings = get_settings()
+    if not settings.knowledge_upload_token:
+        raise HTTPException(status_code=503, detail="Knowledge upload is disabled until KNOWLEDGE_UPLOAD_TOKEN is configured.")
+    if not x_admin_token or not hmac.compare_digest(x_admin_token, settings.knowledge_upload_token):
+        raise HTTPException(status_code=401, detail="Invalid admin upload token." )
     if not settings.google_api_key:
         raise HTTPException(status_code=503, detail="Gemini API key is not configured on the backend.")
     data = await file.read()
