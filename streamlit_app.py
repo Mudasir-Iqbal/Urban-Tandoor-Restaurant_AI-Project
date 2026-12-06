@@ -84,7 +84,7 @@ def save_demo_menu(items: list[dict]) -> None:
 with st.sidebar:
     st.markdown("## 🍽️ Urban Tandoor")
     st.caption("RESTAURANT MANAGEMENT")
-    page = st.radio("WORKSPACE", ["Overview", "Menu management", "Branches", "Inventory", "Cart & orders", "AI assistant", "Sales analytics"], label_visibility="collapsed")
+    page = st.radio("WORKSPACE", ["Overview", "Menu management", "Branches", "Inventory", "Cart & orders", "Knowledge base", "AI assistant", "Sales analytics"], label_visibility="collapsed")
     st.divider()
     st.caption("SYSTEM STATUS")
     if api.configured:
@@ -285,6 +285,51 @@ elif page == "Cart & orders":
                 if new_status != order["status"]:
                     order["status"]=new_status
                     st.rerun()
+
+elif page == "Knowledge base":
+    hero("Knowledge base", "Upload restaurant Excel workbooks and turn each non-empty row into searchable Gemini embeddings.")
+    st.markdown("""
+    Upload an **.xlsx** workbook containing menu, branches, ingredients, policies or other restaurant information.
+    Every sheet is processed. Empty rows are skipped. Original row fields and their embedding vectors are stored in MongoDB's
+    `knowledge_chunks` collection. Re-uploading the same workbook updates matching rows instead of duplicating them.
+    """)
+    st.info("Limits: .xlsx only, maximum 10 MB and 5,000 non-empty rows per workbook. The backend needs a Gemini API key.")
+    workbook = st.file_uploader("Choose restaurant Excel workbook", type=["xlsx"], key="knowledge_excel")
+    if workbook is not None:
+        file_bytes = workbook.getvalue()
+        st.caption(f"Selected: {workbook.name} · {len(file_bytes) / 1024:.1f} KB")
+        if len(file_bytes) > 10 * 1024 * 1024:
+            st.error("This workbook exceeds the 10 MB limit.")
+        else:
+            try:
+                excel = pd.ExcelFile(file_bytes, engine="openpyxl")
+                preview_tabs = st.tabs(excel.sheet_names)
+                total_rows = 0
+                for tab, sheet_name in zip(preview_tabs, excel.sheet_names):
+                    frame = pd.read_excel(excel, sheet_name=sheet_name)
+                    frame = frame.dropna(how="all")
+                    total_rows += len(frame)
+                    with tab:
+                        st.caption(f"{len(frame):,} non-empty rows · {len(frame.columns)} columns")
+                        st.dataframe(frame.head(20), use_container_width=True, hide_index=True)
+                st.metric("Rows ready for embedding", f"{total_rows:,}")
+                admin_token = secret_value("KNOWLEDGE_UPLOAD_TOKEN")
+                if not api.configured:
+                    st.warning("Backend is not connected. Configure API_BASE_URL in Streamlit secrets.")
+                elif not admin_token:
+                    st.warning("Configure KNOWLEDGE_UPLOAD_TOKEN in Streamlit secrets. It must match the backend token.")
+                elif st.button("Upload workbook & generate embeddings", type="primary", disabled=total_rows == 0):
+                    with st.spinner("Reading workbook, generating Gemini embeddings and saving rows to MongoDB..."):
+                        result = api.upload_excel_knowledge(workbook.name, file_bytes, admin_token)
+                    st.success("Workbook successfully embedded and saved to MongoDB.")
+                    a, b, d = st.columns(3)
+                    a.metric("Rows processed", result.get("rows_processed", 0))
+                    b.metric("New rows", result.get("inserted", 0))
+                    d.metric("Updated rows", result.get("updated", 0))
+                    st.caption(f"Collection: {result.get('collection')} · Model: {result.get('embedding_model')} · Dimensions: {result.get('embedding_dimensions')}")
+                    st.code(result.get("source_id", ""), language="text")
+            except Exception as exc:
+                st.error(f"Could not preview or upload this workbook: {exc}")
 
 elif page == "AI assistant":
     hero("Urban Tandoor AI", "A menu-aware assistant for dish discovery and customer questions.")
