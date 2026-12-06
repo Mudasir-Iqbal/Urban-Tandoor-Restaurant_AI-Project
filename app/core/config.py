@@ -25,7 +25,8 @@ class Settings(BaseSettings):
 
     google_api_key: str = ""
     google_chat_model: str = ""
-    google_embedding_model: str = ""
+    google_embedding_model: str = "gemini-embedding-001"
+    knowledge_upload_token: str = ""
 
     @property
     def allowed_origins(self) -> list[str]:
