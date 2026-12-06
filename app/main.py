@@ -7,16 +7,18 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.routes import router
 from app.core.config import get_settings
 from app.core.database import close_database, get_database
+from app.core.errors import register_error_handlers
 from app.repositories.menu import MenuRepository
 
 
 @asynccontextmanager
-async def lifespan(_: FastAPI):
-    # Do not make a network connection during import. Index creation is best-effort;
-    # health endpoint reports database availability without preventing API startup.
+async def lifespan(application: FastAPI):
+    # Resolve the dependency override as well, so tests can use an isolated database.
+    database_provider = application.dependency_overrides.get(get_database, get_database)
     try:
-        MenuRepository(get_database()["menu_items"]).ensure_indexes()
+        MenuRepository(database_provider()["menu_items"]).ensure_indexes()
     except Exception:
+        # Keep the API process available; /health reports database status explicitly.
         pass
     yield
     close_database()
@@ -37,6 +39,7 @@ def create_app() -> FastAPI:
         allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Authorization", "Content-Type"],
     )
+    register_error_handlers(application)
     application.include_router(router, prefix=settings.api_prefix)
     return application
 
