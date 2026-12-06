@@ -10,6 +10,8 @@ This is a fresh implementation inspired by the restaurant-domain requirements, n
 - Versioned REST API under `/api/v1`.
 - MongoDB connection lifecycle and explicit health reporting.
 - Menu CRUD with validation, duplicate protection, timestamps and search/filter.
+- Protected Excel knowledge ingestion endpoint. It reads every sheet in an `.xlsx` workbook, skips empty rows, generates Gemini embeddings and upserts source rows into MongoDB `knowledge_chunks`.
+- Upload validation: 10 MB and 5,000 non-empty rows maximum; same workbook re-uploads update the same row documents.
 - Repository layer and automated tests using mongomock.
 
 ### Streamlit MVP
@@ -19,6 +21,7 @@ This is a fresh implementation inspired by the restaurant-domain requirements, n
 - Inventory table, reorder alerts and session-only stock adjustment demo.
 - Cart builder, sample order creation and order-status queue.
 - Gemini-powered menu assistant, grounded on the current menu snapshot.
+- Knowledge base page with workbook preview, upload and embedding progress/results.
 - Sales analytics with clearly labelled illustrative sample figures.
 - Graceful demo mode when the API is not configured or unavailable.
 
@@ -36,8 +39,8 @@ Streamlit Community Cloud
 FastAPI service (/api/v1)
   |-- Health
   |-- Menu CRUD
-  v
-MongoDB Atlas
+  |-- Protected Excel ingestion
+  |\n  v\nMongoDB Atlas\n  |-- menu_items\n  |-- knowledge_chunks (row text + Gemini vector)
 
 Gemini API (optional)
   |-- Menu-grounded natural-language responses
@@ -107,7 +110,7 @@ Do not include `/api/v1` in `API_BASE_URL`; the frontend adds it. Never commit r
 | GET | `/api/v1/menu/{item_id}` | Read one menu item |
 | POST | `/api/v1/menu` | Create a menu item |
 | PATCH | `/api/v1/menu/{item_id}` | Partially update a menu item |
-| DELETE | `/api/v1/menu/{item_id}` | Delete a menu item |
+| DELETE | `/api/v1/menu/{item_id}` | Delete a menu item |\n| POST | `/api/v1/knowledge/excel/upload` | Protected Excel ingestion and Gemini embeddings |
 
 ## Tests and quality
 
@@ -124,9 +127,9 @@ The API tests use mongomock and do not require a live Atlas cluster. The Streaml
 1. Create an Atlas cluster and database user.
 2. Add the backend host's outbound IP to Network Access. Avoid unrestricted access for production.
 3. Set `MONGODB_URI` and `MONGODB_DATABASE=urban_tandoor` in the FastAPI host's environment.
-4. Never commit database passwords or API keys.
+4. Set `GOOGLE_API_KEY`, `GOOGLE_EMBEDDING_MODEL=gemini-embedding-001` and a long random `KNOWLEDGE_UPLOAD_TOKEN` on the backend. Set the exact same upload token in Streamlit secrets.\n5. Never commit database passwords, upload tokens or API keys.
 
-## Engineering and production boundary
+## Excel knowledge embeddings\n\nThe upload endpoint stores one MongoDB document per non-empty spreadsheet row in `knowledge_chunks`, including source filename, sheet, row number, original fields, model ID and embedding vector. The selected text embedding model is `gemini-embedding-001` (3,072 dimensions by default). To run semantic search with MongoDB Atlas, create an Atlas Vector Search index named `knowledge_vector_index` on `knowledge_chunks`, with the `embedding` field configured as a 3,072-dimensional vector using cosine similarity. Re-uploading identical workbook content is idempotent for matching rows. This MVP stores vectors; chatbot retrieval over this collection is a separate integration step.\n\nThe upload route requires `X-Admin-Token`; keep `KNOWLEDGE_UPLOAD_TOKEN` identical in the backend host and Streamlit secrets. The current project does not yet have user login/role-based authorization, so do not expose the dashboard as a public admin console.\n\n## Engineering and production boundary
 
 - The LLM must not invent prices, availability, discounts or order status.
 - Cart prices must be calculated server-side from stored menu data before production ordering.
