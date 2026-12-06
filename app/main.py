@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes import router
 from app.api.knowledge import router as knowledge_router
+from app.api.chat import router as chat_router
 from app.core.config import get_settings
 from app.core.database import close_database, get_database
 from app.core.errors import register_error_handlers
@@ -43,6 +44,7 @@ def create_app() -> FastAPI:
     register_error_handlers(application)
     application.include_router(router, prefix=settings.api_prefix)
     application.include_router(knowledge_router, prefix=settings.api_prefix)
+    application.include_router(chat_router, prefix=settings.api_prefix)
     return application
 
 
